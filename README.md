@@ -1,117 +1,95 @@
-# Mortgage Credit Risk & Stress Testing (+ Beige Book) — EECS E6893 Final Project, Option C
+# Loans, Macro and Text: Mortgage Default Risk with LLM-Scored Beige Book Signals
 
-**Question.** How do borrower traits and macro conditions drive mortgage default, and do text signals from the
-Fed's Beige Book improve prediction?
+EECS E6893 Big Data Analytics, Fall 2026, final project (Columbia University).
 
-This folder holds **Member A's part (Yuxuan Ji, yj2924): Freddie Mac loan data, default label, EDA and the
-baseline default models.** Member B (FRED + scenarios + GCS/Dataproc pipeline) and Member C (Beige Book + LLM
-scores + dashboard) plug into the interfaces described at the end.
+**Question.** How do borrower traits and economic conditions drive mortgage default, and do text signals from
+the Federal Reserve's Beige Book improve default prediction beyond standard FRED data?
 
-## Data (Freddie Mac Single-Family Loan-Level Dataset, July 2026 release)
+**Team**
+1. Yuxuan Ji (yj2924): Freddie Mac loan data, default label, data checks, default models. See
+   [`src/a_data/README_MEMBER_A.md`](src/a_data/README_MEMBER_A.md).
+2. Wanqing Zhao (wz2760): FRED economic data, state-to-district map, Stress Test 1. See
+   [`src/b_macro/README_MEMBER_B.md`](src/b_macro/README_MEMBER_B.md).
+3. Alisa (Jiayi) He: Beige Book download and LLM scoring, checks of the scores, dashboard, Stress Test 2.
+   Code and README are on branch `member-c/beige-book` (`src/c_text/README.md`).
 
-Downloaded from Freddie Mac Clarity (free registration). Standard dataset: about 49.5 M loans originated
-1999-01 to 2026-06, monthly performance through 2026-06. Raw files are not committed (licence + size).
+**Dashboard:** https://mortgage-beige-book.streamlit.app
 
-1. **Sample** (50,000 loans per vintage, 1999-2026): 1,375,000 loans, 76,002,480 loan-month rows;
-   1.27 GB zipped, 8.3 GB raw text, 0.50 GB as Parquet.
-2. **Full vintages 2006 + 2012 + 2020**: 7,140,622 loans, 473,001,445 loan-month rows; 7.33 GB zipped,
-   54.6 GB raw text, 4.3 GB as Parquet. By vintage: 2006 has 1,193,544 loans / 76,565,111 rows (1.11 GB zip,
-   9.0 GB text); 2012 has 2,033,338 / 185,759,800 (2.84 GB, 21.2 GB); 2020 has 3,913,740 / 210,676,534
-   (3.38 GB, 24.4 GB).
+> Note: Member C's code (`src/c_text/`, `src/dashboard/`, `src/a_model/07_stress_test.py`,
+> `src/common/month_hist.py`) and the final M0 / M1 / M2 results (`results/models_final/`,
+> `results/beige_book/`, `results/stress_test/`) are on branch `member-c/beige-book` and will be merged
+> into `main`.
 
-Per-quarter counts: `results/full_stats.csv`. Data profile (missing rates, ranges, duplicates):
-`results/profile_sample.json`, `results/profile_full.json`.
+## Data
 
-File format: two pipe-delimited files per vintage/quarter, no header. Origination file = 31 fields per loan
-(FICO, LTV, CLTV, DTI, rate, state, purpose, occupancy, ...). Performance file = 35 fields per loan-month
-(UPB, delinquency status, loan age, modification, zero-balance code, forbearance status, losses, ...).
-Layout: `src/common/freddie_layout.py`. Not-available codes (9999, 999, 99, 9) are converted to NULL.
+1. **Freddie Mac Single-Family Loan-Level Dataset** (July 2026 release, about 49.5 M loans, 1999-2026).
+   We use the official sample (1,375,000 loans, 76.0 M loan-months) for all models, and the full 2006, 2012 and
+   2020 vintages (7.14 M loans, 473 M loan-months, 54.6 GB text) to show that the pipeline scales and to check
+   default patterns. Raw files are not committed (licence and size).
+2. **FRED.** State unemployment rate, state house price index (year-over-year change) and the 30-year mortgage
+   rate for 50 states + DC, 1999-2026 (51 × 330 = 16,830 state-months). Each series is shifted by an assumed
+   publication delay (mortgage rate 1 month, unemployment 2 months, quarterly house prices 5 months after the
+   quarter starts), so a loan-month only uses data that were already out.
+3. **Beige Book.** All 232 issues from January 1998 to November 2026 (12 district reports each, 2,784 reports,
+   3.2 M words), scored by Gemini on Vertex AI for housing, labor and credit conditions (-2 to +2), with a quote
+   from the report for every score.
 
-## Default definition (target)
+## Method
 
-A loan defaults in the **first month it is 90+ days delinquent, or reaches REO / third-party sale / short
-sale / note sale** (zero-balance codes 02, 03, 09, 15). Prepaid loans (code 01) and other exits are censored.
+1. **Panel.** One row per loan per month while the loan can still default. A loan defaults in the first month
+   it is 90+ days late or ends through a credit event; months that are late only because of forbearance or a
+   declared disaster are not counted (main label).
+2. **Hazard model.** Logistic regression on the loan × month panel in Spark ML. All default months are kept and
+   5 % of the other months, with weight 20.
+3. **Three nested models.** M0 = loan traits + loan age; M1 = M0 + 3 FRED features; M2 = M1 + 6 Beige Book
+   features (housing, labor and credit scores and their changes).
+4. **Out-of-time test.** Train on months before 2016-01, test on every loan-month from 2016-01 to 2026-06
+   (37,453,704 rows, 16,060 defaults). 95 % intervals from a 6-month block bootstrap over test months
+   (2,000 draws), with placebo tests for the Beige Book features.
+5. **Stress tests.** Stress Test 1 applies an immediate shock to the M1 model. Stress Test 2 uses a monthly
+   model with default and prepayment as competing exits over 36 months.
 
-**Relief adjustment (main definition `d90_ex_relief`).** 90+ DPD months while the borrower is in
-forbearance (assistance status F) or the delinquency is flagged disaster-related do not count. In the sample,
-82 % of the loans that reached 90 DPD in 2020 were in COVID forbearance; counting them would turn a policy
-program into "defaults" (monthly default rate 175 per 10,000 in June 2020 vs about 5 in normal months).
-The raw definition is kept as a sensitivity check (`--definition d90`, results in `results/*_d90raw/`).
+## Main results (final run, `results/models_final/` on branch `member-c/beige-book`)
 
-## Pipeline (PySpark; same code locally and on Dataproc)
+1. **Ranking.** Test AUC 0.752 (M0), 0.752 (M1) and 0.751 (M2); KS 0.377, 0.381 and 0.379.
+2. **Level of defaults.** Predicted / actual defaults falls from 2.32 (M0) to 1.17 (M1), a change of -1.15
+   (95 % interval -1.32 to -0.94). M1 vs M0 AUC change: +0.0010 (-0.0116 to +0.0109).
+3. **Beige Book.** M2 vs M1 AUC change: -0.0016 (-0.0036 to +0.0001). The only gain is during the 2022-23 rate
+   hikes (+0.0010, interval +0.0005 to +0.0021). The scores are stable and follow the economy, but they add no
+   stable gain beyond FRED.
+4. **Stress Test 1.** For 341,980 loans active in December 2025, the adverse shock raises the mean monthly
+   default probability from 0.055 % to 0.152 % (2.79 times).
+5. **Stress Test 2.** Cumulative default over 36 months: 1.75 % (baseline), 3.55 % (adverse) and 6.39 %
+   (severely adverse).
 
-1. `src/a_data/01_ingest_to_parquet.py`: text (local or `gs://`) to typed Parquet partitioned by vintage;
-   `--mode append` adds new quarters (incremental refresh).
-2. `src/a_data/02_build_panel.py`: default label, per-loan table (`loans/`) and loan × month at-risk panel
-   (`panel/`); `--vintages` processes one vintage at a time on small machines.
-3. `src/a_data/03_data_profile.py`: rows, sizes, missing rates, ranges, duplicate keys (for the 3Vs slide).
-4. `src/a_model/04_eda.py`: default rate by FICO / LTV / DTI band, vintage curves, monthly default rate.
-5. `src/a_model/05_baseline_models.py`: loan-level logistic and discrete-time hazard models, out-of-time
-   test, AUC / KS by vintage, calibration, coefficient tables.
-6. `src/a_model/06_slide_figures.py`: presentation figures from the CSV outputs.
+## How to run
 
-```bash
+```
 pip install -r requirements.txt
-bash scripts/run_local.sh sample          # local Spark (expects ../data/raw_txt/sample/*.txt)
-bash scripts/ingest_full_quarter.sh ...   # full vintages, one quarter at a time (keeps disk use low)
-CLUSTER=... REGION=... BUCKET=... bash scripts/submit_dataproc.sh sample   # Dataproc
+
+# Member A: Freddie Mac data and default models (details in src/a_data/README_MEMBER_A.md)
+bash scripts/run_local.sh sample
+CLUSTER=... REGION=... BUCKET=... bash scripts/submit_dataproc.sh sample
+
+# Member B: FRED features and state-to-district map (details in src/b_macro/README_MEMBER_B.md)
+python src/b_macro/build_macro.py
+python src/b_macro/district_mapping.py
+
+# M0 / M1 with the FRED features
+python src/a_model/05_baseline_models.py --parquet <parquet/sample> --model <model/sample> \
+    --tag sample_M1 --extra-features results/member_b/macro_features.parquet \
+    --feature-sets M0,M1 --skip-loan-level
 ```
 
-## First results (sample data, all vintages)
-
-**Borrower traits (24-month default rate, loans observed ≥ 24 months).**
-FICO < 620: 9.02 % vs 780+: 0.26 %. LTV > 95: 3.82 % vs ≤ 60: 0.63 %. DTI > 50: 4.50 % vs ≤ 20: 0.56 %.
-For the 2005-08 vintages the gaps are 2-4 times wider in percentage points (e.g. LTV > 95: 12.4 % vs ≤ 60:
-1.5 %), so trait effects depend on the macro regime (`results/eda_sample/default_by_traits.png`).
-
-**Vintages.** Cumulative default after 60 months (sample): 2006 10.9 %, 2007 13.8 %, 2012 1.4 %, 2020 1.0 %
-(`results/eda_sample/vintage_curves.png`). The full 2006 / 2012 / 2020 vintages give the same picture on every
-loan: 10.8 %, 1.34 % and 0.90 % after 60 months; 14.2 % of all 1.19 M loans originated in 2006 eventually
-defaulted (`results/eda_full/`, `docs/figures/vintage_curves_slide.png`). The full-vintage panel has
-461,875,758 at-risk loan-months and 254,722 defaults.
-
-**Baseline models (out-of-time).**
-
-1. **Loan-level logistic regression, default within 24 months.** Trained on vintages 1999-2014 (800,000
-   loans), tested on vintages 2015-2025 (481,880 loans, default rate 0.92 %): test AUC 0.790, KS 0.443;
-   the model predicts 1.77 times the defaults that occurred.
-2. **Discrete-time hazard model (loan × month logistic regression).** Trained on reporting months 1999-2015
-   (all 39,097 default months plus a 5 % sample of non-default months, re-weighted), tested on every
-   loan-month from 2016-01 to 2026-06 (37.5 M rows, 16,060 defaults): test AUC 0.752, KS 0.378; predicted
-   defaults are 2.31 times the actual number.
-
-Origination traits rank borrowers well, but a model without macro variables cannot follow the *level* of risk
-across regimes: trained on a period that includes 2007-2011, it predicts about 2.3× the defaults actually seen
-after 2016, and its AUC on seasoned 1999-2008 loans falls to 0.55-0.67. This is the gap the FRED (M1) and
-Beige Book (M2) features are meant to close.
-
-## Interfaces for Members B and C
-
-`05_baseline_models.py --extra-features <parquet> --feature-sets M0,M1,M2` joins one table keyed by
-`state` (2-letter) and `period` (first day of the month) and compares:
-
-* **M0** loan traits + loan age (this folder)
-* **M1** M0 + all columns starting with `macro_` (FRED: state unemployment, state HPI change, mortgage rate, ...)
-* **M2** M1 + all columns starting with `bb_` (Beige Book LLM scores for the state's Fed district)
-
-Use only information available at `period` (e.g. the Beige Book issue released before that month) to avoid
-look-ahead bias. Same out-of-time split and metrics for all three, so the M2 − M1 difference answers the
-project question.
-
-## Repository layout
+## Repository layout (main)
 
 ```
-src/common/    file layout, Spark helpers
-src/a_data/    01 ingest, 02 panel + label, 03 profile
-src/a_model/   04 EDA, 05 baseline models
-scripts/       run_local.sh, ingest_full_quarter.sh, submit_dataproc.sh
-results/       CSV / PNG / JSON outputs (small files only)
-docs/          data card, slides 2-3 content
+src/common/        Freddie Mac file layout, Spark helpers
+src/a_data/        01 ingest, 02 panel + default label, 03 data profile, README_MEMBER_A.md
+src/a_model/       04 EDA, 05 default models, 06 slide figures
+src/b_macro/       FRED download and features, state-to-district map, Stress Test 1, README_MEMBER_B.md
+scripts/           run_local.sh, ingest_full_quarter.sh, submit_dataproc.sh, colab_run.sh
+results/           EDA, model, data-profile and FRED outputs (small files only)
+6893_M1_and_stress_test_results/   M0 vs M1 run, Stress Test 1 outputs, sample design table
+docs/              slides 2-3 content and figures
 ```
-
-Notes on `results/models_sample/`
-1. `coefficients_hazard_M0.csv` was refit with the corrected coef_table (same design table, same train split,
-   seed 7, 5% negative sampling with weight 20; same 1,845,112 training rows and 39,097 events as the main run),
-   so the state / purpose / occupancy / channel dummies carry the right labels.
-2. The `loan_level` block of `metrics.json` was written from the console output of the same run (the job was
-   restarted with `--skip-loan-level` for the hazard part); the numbers are that run's output.
