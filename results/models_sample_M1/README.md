@@ -1,5 +1,7 @@
 # Hazard models M0 vs M1 (sample data, rerun 2026-12-08)
 
+Earlier M0 vs M1 run by Member B. The final M0 / M1 / M2 numbers used in the report are in `results/models_final/`.
+
 Command (Spark 3.5.3 local[2], Java 17, 2 vCPU / 7 GB RAM cloud VM):
 
     python src/a_model/05_baseline_models.py --parquet <parquet/sample> --model <model/sample> \
