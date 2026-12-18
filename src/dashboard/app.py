@@ -43,7 +43,7 @@ header[data-testid="stHeader"] {{ height: 0; background: transparent; }}
 .fed {{ border-left: 1px solid rgba(255,255,255,.28); padding-left: clamp(1.4rem, 2.5vw, 2.4rem); margin-left: auto; width: fit-content; max-width: 100%; }}
 .fed .when {{ color: #C9D6E3; font-size: .95rem; margin: 0 0 .9rem; }}
 .fed .row {{ display: flex; gap: clamp(1.6rem, 3vw, 3.4rem); }}
-.fed .num {{ color: #FFFFFF; font-size: 2.6rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }}
+.fed .num {{ color: #FFFFFF; font-size: clamp(1.6rem, 3vw, 2.6rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }}
 .fed .lab {{ color: #FFFFFF; font-size: 1rem; margin-top: .45rem; }}
 .fed .chg {{ color: #C9D6E3; font-size: .85rem; margin-top: .15rem; }}
 .sec {{ margin-bottom: 1.2rem; }}
@@ -79,6 +79,10 @@ header[data-testid="stHeader"] {{ height: 0; background: transparent; }}
 .st-key-topic_ctl [data-testid="stButtonGroup"] {{ width: fit-content !important; margin-left: auto; }}
 .st-key-topic_ctl [data-testid="stButtonGroup"] > div {{ flex-wrap: nowrap; }}
 .st-key-topic_ctl button {{ flex: 0 0 auto; min-width: 0; white-space: nowrap; }}
+@media (max-width: 1250px) {{
+  .mast h1, .mast p {{ white-space: normal; }}
+  .st-key-topic_ctl [data-testid="stButtonGroup"] > div {{ flex-wrap: wrap; justify-content: flex-end; }}
+}}
 [data-testid="stWidgetLabel"] p {{ color: {SLATE}; font-size: .9rem; }}
 </style>""", unsafe_allow_html=True)
 
@@ -219,7 +223,7 @@ with st.container(key="band_text"):
             locations=m["state"], z=m[f"bb_{topic}"], locationmode="USA-states", zmin=-2, zmax=2,
             colorscale=DIVERGING, marker_line_color="#FFFFFF", marker_line_width=0.8, customdata=m[["district"]],
             selected=dict(marker=dict(opacity=1)), unselected=dict(marker=dict(opacity=1)),
-            colorbar=dict(title=None, thickness=8, len=0.7, orientation="h", x=0.5, xanchor="center", y=-0.02, yanchor="top", tickvals=[-2, -1, 0, 1, 2], outlinewidth=0,
+            colorbar=dict(title=None, thickness=8, len=0.8, orientation="h", x=0.5, xanchor="center", y=-0.02, yanchor="top", tickangle=0, tickfont=dict(size=11), tickvals=[-2, -1, 0, 1, 2], outlinewidth=0,
                           ticktext=["−2 sharp decline", "−1", "0 flat", "+1", "+2 strong gain"]),
             hovertemplate="%{location}, " + "%{customdata[0]} Fed<br>" + topic + " score %{z}<extra></extra>"))
         sel = m[m["state"] == state]
