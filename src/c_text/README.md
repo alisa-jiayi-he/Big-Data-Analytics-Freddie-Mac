@@ -24,7 +24,7 @@ python src/c_text/02_score_llm.py batch-submit            # 2. score on Vertex A
 python src/c_text/02_score_llm.py batch-collect
 python src/c_text/02_score_llm.py assemble                #    -> data/beige_book/scores_main.parquet
 python src/c_text/03_build_bb_features.py --scores data/beige_book/scores_main.parquet \
-  --state-map src/c_text/state_to_district_draft.csv \
+  --state-map src/c_text/state_to_district.csv \
   --out data/beige_book/bb_features.parquet               # 3. state × month features (--placebo for controls)
 python src/c_text/04_validate.py fred                     # 4. checks against FRED
 python src/c_text/07_merge_features.py                    # 7. FRED + bb_* in one file
@@ -45,7 +45,7 @@ python src/c_text/06_update.py                            # 6. scrape and score 
 **Features**
 * Three scores and their changes since the last issue
 * Each month uses the latest issue released before it
-* The 14 states that span two districts go to their main district (`state_to_district_draft.csv`)
+* The 14 states that span two districts go to their main district (`state_to_district.csv`)
 
 **Bootstrap**
 * `src/common/month_hist.py` reduces each model's test predictions to monthly histograms in Spark

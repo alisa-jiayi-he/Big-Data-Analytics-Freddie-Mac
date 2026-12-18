@@ -398,7 +398,7 @@ def main():
     ap.add_argument("--reports", default="data/beige_book/beige_book_reports.parquet")
     ap.add_argument("--out", default="data/beige_book")
     ap.add_argument("--results", default="results/beige_book")
-    ap.add_argument("--state-map", default="src/c_text/state_to_district_draft.csv")
+    ap.add_argument("--state-map", default="src/c_text/state_to_district.csv")
     ap.add_argument("--n", type=int, default=100, help="sample: reports in the validation sample")
     ap.add_argument("--overlap", type=int, default=20, help="sample: reports every scorer scores")
     ap.add_argument("--scorers", default="A,B,C", help="sample: comma-separated scorer names")

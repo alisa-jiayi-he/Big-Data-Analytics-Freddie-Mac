@@ -39,7 +39,7 @@ def main():
     ap.add_argument("--check", action="store_true", help="scrape and list new reports, no model call")
     ap.add_argument("--out", default="data/beige_book")
     ap.add_argument("--results", default="results/beige_book")
-    ap.add_argument("--state-map", default=os.path.join(HERE, "state_to_district_draft.csv"))
+    ap.add_argument("--state-map", default=os.path.join(HERE, "state_to_district.csv"))
     ap.add_argument("--engine", choices=["spark", "pandas"], default="spark", help="feature step: Spark SQL or pandas")
     a = ap.parse_args()
     if not a.check and not os.environ.get("GOOGLE_CLOUD_PROJECT"):

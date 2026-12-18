@@ -19,7 +19,7 @@ DISTRICTS = {1: "Boston", 2: "New York", 3: "Philadelphia", 4: "Cleveland", 5: "
 WINDOW_LABELS = {"whole test period": ("All test months", "2016–2026"), "COVID 2020-21": ("COVID", "2020–2021"),
                  "rate hikes 2022-23": ("Rate hikes", "2022–2023")}
 MODELS = "models_final"
-STATE_MAP_FILE = P("src", "c_text", "state_to_district_draft.csv")
+STATE_MAP_FILE = P("src", "c_text", "state_to_district.csv")
 MAP_CONFIG = {"topojsonURL": "app/static/", "displayModeBar": False}
 CHART_CONFIG = {"displayModeBar": False}
 

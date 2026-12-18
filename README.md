@@ -81,7 +81,7 @@ python src/c_text/02_score_llm.py batch-submit
 python src/c_text/02_score_llm.py batch-collect
 python src/c_text/02_score_llm.py assemble
 python src/c_text/03_build_bb_features.py --scores data/beige_book/scores_main.parquet \
-    --state-map src/c_text/state_to_district_draft.csv --out data/beige_book/bb_features.parquet
+    --state-map src/c_text/state_to_district.csv --out data/beige_book/bb_features.parquet
 python src/c_text/07_merge_features.py
 python src/a_model/05_baseline_models.py --parquet <parquet/sample> --model <model/sample> \
     --tag final --extra-features data/extra_features/extra_features.parquet \

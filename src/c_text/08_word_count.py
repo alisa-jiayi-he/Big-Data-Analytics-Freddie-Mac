@@ -78,7 +78,7 @@ def main():
     ap.add_argument("--reports", default="data/beige_book/beige_book_reports.parquet")
     ap.add_argument("--out", default="data/beige_book")
     ap.add_argument("--results", default="results/beige_book")
-    ap.add_argument("--state-map", default="src/c_text/state_to_district_draft.csv")
+    ap.add_argument("--state-map", default="src/c_text/state_to_district.csv")
     ap.add_argument("--test-start", default="2016-01-01")
     a = ap.parse_args()
     llm = pd.read_parquet(os.path.join(a.out, "scores_main.parquet"))
