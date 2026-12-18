@@ -8,7 +8,7 @@ the Federal Reserve's Beige Book improve default prediction beyond standard FRED
 **Team**
 1. Yuxuan Ji (yj2924): Freddie Mac loan data, default label, data checks, default models. See
    [`src/a_data/README_MEMBER_A.md`](src/a_data/README_MEMBER_A.md).
-2. Wanqing Zhao (wz2760): FRED economic data, state-to-district map, Stress Test 1. See
+2. Wanqing Zhao (wz2760): FRED economic data, state-to-district map, M1 results, Stress Test 1. See
    [`src/b_macro/README_MEMBER_B.md`](src/b_macro/README_MEMBER_B.md).
 3. Alisa (Jiayi) He: Beige Book download and LLM scoring, checks of the scores, dashboard, Stress Test 2.
    Code and README are on branch `member-c/beige-book` (`src/c_text/README.md`).
@@ -90,6 +90,9 @@ src/a_model/       04 EDA, 05 default models, 06 slide figures
 src/b_macro/       FRED download and features, state-to-district map, Stress Test 1, README_MEMBER_B.md
 scripts/           run_local.sh, ingest_full_quarter.sh, submit_dataproc.sh, colab_run.sh
 results/           EDA, model, data-profile and FRED outputs (small files only)
-6893_M1_and_stress_test_results/   M0 vs M1 run, Stress Test 1 outputs, sample design table
+6893_M1_and_stress_test_results/
+    M1_results/            M0 vs M1 run (Member B)
+    stress_test_results/   Stress Test 1 outputs (Member B)
+    design_hazard/         hazard design table of the sample, input of the M1 run and Stress Test 1 (Member A)
 docs/              slides 2-3 content and figures
 ```
