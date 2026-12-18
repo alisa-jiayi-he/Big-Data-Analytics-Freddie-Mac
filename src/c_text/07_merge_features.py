@@ -9,7 +9,7 @@ VARIANTS = {"": "bb_features.parquet", "_shuffle_district": "bb_features_shuffle
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--macro", default="data/b_macro/macro_features.parquet")
+    ap.add_argument("--macro", default="results/member_b/macro_features.parquet")
     ap.add_argument("--bb-dir", default="data/beige_book")
     ap.add_argument("--out-dir", default="data/extra_features")
     a = ap.parse_args()
