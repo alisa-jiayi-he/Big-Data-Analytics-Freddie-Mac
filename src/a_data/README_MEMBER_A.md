@@ -117,10 +117,10 @@ results/models_sample/                          loan-level and hazard M0 results
 results/models_sample_d90raw/                   models with the raw 90-day label
 results/profile_sample.json, profile_full.json  data checks
 results/full_stats.csv                          per-quarter sizes of the full vintages
-6893_M1_and_stress_test_results/design_hazard/
-                           hazard design table of the sample (73,620,825 loan-months: loan traits,
+<model>/design_hazard/     hazard design table of the sample (73,620,825 loan-months: loan traits,
                            loan-age groups, event), written by 05_baseline_models.py and used as input
-                           for the M1 run and Stress Test 1
+                           for the M1 run and Stress Test 1; not committed because it is built from the
+                           licensed Freddie Mac data (rerun 05_baseline_models.py to rebuild it)
 docs/                      slides 2-3 content and figures
 ```
 
