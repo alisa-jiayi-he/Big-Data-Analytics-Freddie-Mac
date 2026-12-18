@@ -11,14 +11,9 @@ the Federal Reserve's Beige Book improve default prediction beyond standard FRED
 2. Wanqing Zhao (wz2760): FRED economic data, state-to-district map, M1 results, Stress Test 1. See
    [`src/b_macro/README_MEMBER_B.md`](src/b_macro/README_MEMBER_B.md).
 3. Alisa (Jiayi) He: Beige Book download and LLM scoring, checks of the scores, dashboard, Stress Test 2.
-   Code and README are on branch `member-c/beige-book` (`src/c_text/README.md`).
+   See [`src/c_text/README.md`](src/c_text/README.md).
 
 **Dashboard:** https://mortgage-beige-book.streamlit.app
-
-> Note: Member C's code (`src/c_text/`, `src/dashboard/`, `src/a_model/07_stress_test.py`,
-> `src/common/month_hist.py`) and the final M0 / M1 / M2 results (`results/models_final/`,
-> `results/beige_book/`, `results/stress_test/`) are on branch `member-c/beige-book` and will be merged
-> into `main`.
 
 ## Data
 
@@ -49,7 +44,7 @@ the Federal Reserve's Beige Book improve default prediction beyond standard FRED
 5. **Stress tests.** Stress Test 1 applies an immediate shock to the M1 model. Stress Test 2 uses a monthly
    model with default and prepayment as competing exits over 36 months.
 
-## Main results (final run, `results/models_final/` on branch `member-c/beige-book`)
+## Main results (final run, `results/models_final/`)
 
 1. **Ranking.** Test AUC 0.752 (M0), 0.752 (M1) and 0.751 (M2); KS 0.377, 0.381 and 0.379.
 2. **Level of defaults.** Predicted / actual defaults falls from 2.32 (M0) to 1.17 (M1), a change of -1.15
@@ -79,17 +74,37 @@ python src/b_macro/district_mapping.py
 python src/a_model/05_baseline_models.py --parquet <parquet/sample> --model <model/sample> \
     --tag sample_M1 --extra-features results/member_b/macro_features.parquet \
     --feature-sets M0,M1 --skip-loan-level
+
+# Member C: Beige Book scores, M2, placebo tests, Stress Test 2, dashboard (all arguments in src/c_text/README.md)
+python src/c_text/01_scrape_beige_book.py
+python src/c_text/02_score_llm.py batch-submit
+python src/c_text/02_score_llm.py batch-collect
+python src/c_text/02_score_llm.py assemble
+python src/c_text/03_build_bb_features.py --scores data/beige_book/scores_main.parquet \
+    --state-map src/c_text/state_to_district_draft.csv --out data/beige_book/bb_features.parquet
+python src/c_text/07_merge_features.py
+python src/a_model/05_baseline_models.py --parquet <parquet/sample> --model <model/sample> \
+    --tag final --extra-features data/extra_features/extra_features.parquet \
+    --feature-sets M0,M1,M2 --skip-loan-level
+python src/c_text/05_ablation.py --compare "M1 -> M2=<run>/hazard_month_hist.parquet:M1,<run>/hazard_month_hist.parquet:M2"
+python src/a_model/07_stress_test.py --parquet <parquet/sample> --model <model/sample>
+streamlit run src/dashboard/app.py
 ```
 
-## Repository layout (main)
+## Repository layout
 
 ```
 src/common/        Freddie Mac file layout, Spark helpers
 src/a_data/        01 ingest, 02 panel + default label, 03 data profile, README_MEMBER_A.md
-src/a_model/       04 EDA, 05 default models, 06 slide figures
+src/a_model/       04 EDA, 05 default models (M0 / M1 / M2), 06 slide figures, 07 Stress Test 2
 src/b_macro/       FRED download and features, state-to-district map, Stress Test 1, README_MEMBER_B.md
+src/c_text/        Beige Book scrape, LLM scoring, features, checks, placebo tests, updates, README.md
+src/dashboard/     Streamlit dashboard and its data bundle
 scripts/           run_local.sh, ingest_full_quarter.sh, submit_dataproc.sh, colab_run.sh
 results/           EDA, model, data-profile and FRED outputs (small files only)
+    models_final/          final M0 / M1 / M2 run
+    beige_book/            Beige Book scores, checks and placebo tests
+    stress_test/           Stress Test 2 outputs
 6893_M1_and_stress_test_results/
     M1_results/            M0 vs M1 run (Member B)
     stress_test_results/   Stress Test 1 outputs (Member B)
