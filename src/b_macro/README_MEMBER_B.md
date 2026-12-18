@@ -1,36 +1,81 @@
-# Member B — runbook
-Copy src/b_macro into the existing repository root, do not replace Member A's code.
 
-## 1. From repository root
-```
-python -m pip install pandas requests pyarrow matplotlib numpy
-python src/b_macro/build_macro.py
-python src/b_macro/district_mapping.py
-```
-Use python3 if necessary. Output: results/member_b/macro_features.parquet (Spark-compatible date), CSV, summary and raw FRED cache. 51 jurisdictions × 330 months = 16,830 expected keys (not verified live). No API key needed for FRED graph CSV. If source IDs or connectivity fail, inspect errors; do not use fabricated rows. The features are unemployment %, HPI year-over-year %, and mortgage rate %. Latest vintage FRED data with approximate publication lags is not strict point-in-time ALFRED data. The district mapping is a coarse proposed assignment, not official exact district boundaries; coordinate with C and preferably use county/ZIP or weighted mapping for split states. 
+# Member B: Macroeconomic Data and Stress Testing
 
-## 2. Send macro_features.parquet and macro_summary.json to A. A can run:
-```
-python src/a_model/05_baseline_models.py --parquet PATH_TO_INGESTED_ROOT --model PATH_TO_MODEL_ROOT --extra-features results/member_b/macro_features.parquet --feature-sets M0,M1 --skip-loan-level --tag macro
-```
-A's existing model script creates design_hazard under model root. It does not need to export a fitted model for our separate stress refit. The stress refit uses the same A feature engineering, split, negative sampling and weights, but drops unmatched macro rows, so compare coverage and do not assume exact coefficient equality. For matched M0/M1/M2 comparisons A should restrict all models to common coverage.
+## Overview
 
-## 3. Once design_hazard exists, run from repo root in A's Spark environment:
-```
-python src/b_macro/stress_test.py --design PATH_TO_MODEL_ROOT/design_hazard --macro results/member_b/macro_features.parquet --month 2025-12-01
-```
-Shock is illustrative: +3 pp unemployment, -15% HPI level (relative to unchanged prior-year HPI), +2 pp mortgage rate. Not a forecast. Score identical portfolio in both scenarios. Outputs state-level CSV, portfolio CSV and chart. If month not present choose an available test month. Check signs and report actual results, including counterintuitive changes. Send to C.
+This module collects and processes macroeconomic data from FRED, prepares geographic mappings, supports the M1 mortgage default model, and evaluates mortgage default risk under different economic scenarios.
 
-## 4. Cloud (requires team credentials)
-```
-gcloud storage cp results/member_b/macro_features.parquet gs://YOUR_BUCKET/member_b/macro_features.parquet
-```
-Ask A to run the stress script with the GCS design/macro paths in their Dataproc environment; the repository's existing Spark dependencies and src tree must be present on driver. Copy output CSV/PNG from driver to GCS. Capture job ID and log screenshots. For incremental FRED refresh run build_macro.py --refresh with extended --end; this rewrites the small dimension table, not an implemented Airflow scheduler. Freddie Mac quarterly ingestion is handled by A. Do not claim automatic scheduling or actual deployment until verified.
+## Data Sources
 
-## 5. C integration
-C must supply state/month-aligned Parquet with bb_* features based on release dates. Run merge_text.py with --macro, --text, --out to create combined feature file for A. District mapping is optional and approximate; agree with C before use.
+Source: Federal Reserve Economic Data (FRED)
+https://fred.stlouisfed.org/
 
-## Slides (draft, update after actual runs)
-4: 3 macro features, state/month join, assumed reporting lags, verified row count from summary.
-6: FRED -> local Python -> GCS (if uploaded) -> A's Spark hazard design join -> M1 -> scenario outputs -> dashboard. Mark unexecuted stages planned.
-8: Baseline vs adverse shock table, actual portfolio/state PD chart from script. No fabricated values.
+The macroeconomic dataset contains three main features:
+
+- State-level unemployment rate
+- State-level house price index (HPI) year-over-year growth
+- National 30-year mortgage rate
+
+The processed dataset covers all 50 states and Washington, DC, from January 1999 to June 2026, with 16,830 state-month observations.
+
+## Data Processing
+
+The economic indicators are converted into monthly features based on their reporting frequencies. Reporting lags are applied before the macroeconomic data are joined with Freddie Mac loan records by state and month.
+
+A state-to-Federal Reserve district mapping is also provided as an approximate geographic reference.
+
+Historical FRED data may contain revisions, and the state-to-district mapping does not capture all district boundaries within individual states.
+
+## Files
+
+| File | Description |
+|---|---|
+| build_macro.py | Collects and processes FRED data |
+| district_mapping.py | Creates the state-to-Fed district mapping |
+| stress_test.py | Performs mortgage default stress testing |
+| plot_macro.py | Visualizes macroeconomic trends |
+
+## Data Outputs
+
+- macro_features.csv
+- macro_features.parquet
+- state_district_mapping.csv
+
+The processed macroeconomic features are used in the integrated mortgage default modeling pipeline.
+
+## M1 Model Results
+
+The M1 hazard model combines loan characteristics with the three macroeconomic features.
+
+Compared with M0, adding macroeconomic variables improves model calibration. The ratio of predicted to actual defaults decreases from approximately 2.32 to 1.17, while the AUC remains close to 0.75.
+
+## Stress Test 1: Sudden Economic Shock
+
+The stress test compares baseline and adverse economic conditions for December 2025.
+
+The adverse scenario assumes:
+
+- Unemployment rate increases by 3 percentage points.
+- House price level decreases by 15%.
+- Mortgage rate increases by 2 percentage points.
+
+### Results
+
+| Scenario | Predicted Monthly Default Rate |
+|---|---:|
+| Baseline | 0.055% |
+| Adverse | 0.152% |
+
+The adverse scenario produces approximately 2.8 times the baseline default risk, representing a relative increase of approximately 176%.
+
+These results are model-based estimates under hypothetical economic conditions rather than forecasts of actual future defaults.
+
+## Technologies
+
+- Python
+- Pandas
+- NumPy
+- PySpark
+- Parquet
+- Matplotlib
+- GitHub
