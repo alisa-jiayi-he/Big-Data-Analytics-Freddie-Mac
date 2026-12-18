@@ -1,186 +1,117 @@
-# Member C (Alisa (Jiayi) He): Beige Book text → LLM scores
+# Member C (Alisa (Jiayi) He): Beige Book scores, M2, Stress Test 2, dashboard
 
-## Step 1: scrape (`01_scrape_beige_book.py`)
+* Fed Beige Book district reports → Gemini scores for housing, labor and credit
+* Six `bb_*` features → M2, placebo tests and bootstrap intervals
+* Also Stress Test 2, the full-vintage runs and the dashboard
 
-Downloads every Fed Beige Book district report from the Minneapolis Fed archive
-(`https://www.minneapolisfed.org/beige-book-reports/{YYYY}/{YYYY}-{MM}-{code}`), 1998 to today.
-1998 is included so January 1999 loan-months can use the last 1998 issue.
+## Data
 
-```bash
-python src/c_text/01_scrape_beige_book.py                     # full run, ~15 min, resumable
-python src/c_text/01_scrape_beige_book.py --start-year 2024   # only re-check recent years
-```
+* 232 issues (1998-01 to 2026-11) × 12 districts = 2,784 reports, 3.2M words
+* Source: [Minneapolis Fed archive](https://www.minneapolisfed.org/beige-book-reports/)
+* One problem page: 2002-04 Minneapolis has no release date in its text
+* Output: `data/beige_book/beige_book_reports.parquet` (git-ignored)
+* Counts: `results/beige_book/volume.json`
 
-* Issues are found by trying each month (404 = no issue). The found months are cached in `data/beige_book/issues.csv`.
-  The current year is re-checked on every run, so new issues get appended (Velocity).
-* Raw pages go to `data/beige_book/raw/` (git-ignored). A rerun downloads only the missing pages.
-* If an archive page is missing or empty, the scraper takes that district's section from the Board's one-page
-  issue (`federalreserve.gov/monetarypolicy/beigebook/beigebookYYYYMM.htm`). This was needed for 2016-04
-  Minneapolis and Dallas.
-* If two districts of one issue have identical text, the archive served one district's report on another's
-  page. Each is then checked against the Board page and replaced where it differs. This fixed 2016-07
-  San Francisco, whose archive page holds Richmond's report.
-* A run for some years (`--start-year`) re-checks only those years but always rebuilds the table from every
-  issue found so far.
-* Result of the Nov 8 run: 231 issues (1998-01 to 2026-10), all 12 districts in every issue,
-  2,772 district reports, 3.2M words, one release date per issue.
-* Output `data/beige_book/beige_book_reports.parquet` has one row per issue × district (12 districts + national
-  summary `district_num = 0`):
-  * `issue`, `release_date`
-  * `district_num`, `district_code`, `district`
-  * `url`, `text`, `n_words`
-  * `sections`: JSON list of `{heading, text}`
-* Results for the 3Vs slide (committed): `results/beige_book/volume.json`, `coverage_by_year.csv` and
-  `problems.csv` (pages with a missing date or very short text).
-
-Things the next steps must handle:
-* **Use `release_date`, not `issue`, for the as-of join.** A loan-month `period` gets the latest issue with
-  `release_date < period`.
-* Section headings were standardized in January 2017. Earlier headings vary by district
-  ("Real Estate and Construction", "Construction and Real Estate", "Housing", "Banking", "Financial Institutions", ...),
-  so map headings to topics with keywords, or give the LLM the whole report.
-
-## Step 2: LLM scoring (`02_score_llm.py`, draft)
-
-Gemini (`gemini-3.8-flash`, a stable model; `--model` to change, one model per run) scores each district
-report: housing, labor and credit from −2 to +2, plus a `discussed` flag and a short evidence quote, returned
-as JSON constrained by a schema.
-
-The model runs on Vertex AI in our Google Cloud project (`--backend vertex`, the default), billed to the project.
-The Gemini API free tier (`--backend aistudio`, key in `GEMINI_API_KEY`) allows only 20 requests per day per model.
+## Steps
 
 ```bash
-pip install google-genai                             # once
-gcloud auth application-default login                # once, with the account that owns the project
+pip install -r requirements.txt
+gcloud auth application-default login
 export GOOGLE_CLOUD_PROJECT=<project-id> BB_BUCKET=gs://<bucket>
-python src/c_text/02_score_llm.py dry-run            # prompt, example request, cost estimate (no API call)
-python src/c_text/02_score_llm.py pilot --n 20       # 20 stratified reports, one request at a time
-python src/c_text/02_score_llm.py online             # only the not-yet-scored reports, one at a time (new issues)
-python src/c_text/02_score_llm.py batch-submit       # remaining reports as one Vertex batch job (half price)
-python src/c_text/02_score_llm.py batch-collect      # waits, downloads the output from the bucket
-python src/c_text/02_score_llm.py assemble           # -> data/beige_book/scores_main.parquet
+
+python src/c_text/01_scrape_beige_book.py                 # 1. scrape all issues (resumable)
+python src/c_text/02_score_llm.py batch-submit            # 2. score on Vertex AI batch
+python src/c_text/02_score_llm.py batch-collect
+python src/c_text/02_score_llm.py assemble                #    -> data/beige_book/scores_main.parquet
+python src/c_text/03_build_bb_features.py --scores data/beige_book/scores_main.parquet \
+  --state-map src/c_text/state_to_district_draft.csv \
+  --out data/beige_book/bb_features.parquet               # 3. state × month features (--placebo for controls)
+python src/c_text/04_validate.py fred                     # 4. checks against FRED
+python src/c_text/07_merge_features.py                    # 7. FRED + bb_* in one file
+python src/a_model/05_baseline_models.py --parquet <parquet> --model <model> --tag final \
+  --extra-features data/extra_features/extra_features.parquet --feature-sets M0,M1,M2 --skip-loan-level
+python src/c_text/05_ablation.py --compare "M1 -> M2=<run>/hazard_month_hist.parquet:M1,<run>/hazard_month_hist.parquet:M2"
+python src/c_text/08_word_count.py                        # 8. word-count baseline
+python src/c_text/06_update.py                            # 6. scrape and score a new issue (~$0.04)
 ```
 
-* The batch input is one JSONL file in the bucket (28.5 MB for all 2,772 reports; Vertex allows 1 GB).
-  Each request is built by the SDK's own converter from the same settings as the pilot. Output lines are
-  matched back to reports by the echoed request text (all 2,772 texts are distinct).
-* temperature 0 and a fixed seed. Stability is still measured by re-scoring a sample under `--run rerun1`.
-* The prompt and schema are frozen; `PROMPT_VERSION` (a hash of both) and the model id are stored with every score.
-* The request carries only the report text, with no date and no district name, to limit hindsight.
-* `quote_ok` checks each evidence quote against the report text. The model sometimes joins exact sentences
-  with "...", so each piece is checked on its own.
-* Pilot (20 reports, 17 via the Gemini API free tier, 3 via Vertex): 58/58 quotes found in the report text,
-  2 topic slots not discussed, about 1,720 input and 560 output tokens per report (390 of them thinking).
-  Measured cost for all 2,772 reports: $9.51 standard, $4.76 by batch. `gemini-3.8-flash` prices double on
-  2027-01-01, after our deadline.
-* The free tier stops after 20 requests per day; `pilot` then exits and keeps what it saved.
+**Scoring**
+* `gemini-3.8-flash`, temperature 0, seed 6893
+* Each topic gets `discussed`, a score from −2 to +2 (change since the last report) and a quote of at most 30 words
+* No date or district in the prompt
+* The prompt hash is stored with every score
+* All 2,784 reports cost $4.80
 
-## Step 3: features for the M2 ablation (`03_build_bb_features.py`, draft)
+**Features**
+* Three scores and their changes since the last issue
+* Each month uses the latest issue released before it
+* The 14 states that span two districts go to their main district (`state_to_district_draft.csv`)
 
-District × issue scores → state × month `bb_housing`, `bb_labor`, `bb_credit` (+ `_chg`). Each month uses the
-latest issue released before it. `--placebo shuffle_district|shuffle_time` builds the shuffled control.
-Tested on synthetic scores over the real 231-issue grid: 54 states × 330 months, every Ohio month matches a
-brute-force as-of lookup, `period` is a DATE. The state map `state_to_district_draft.csv` is a draft for B.
+**Bootstrap**
+* `src/common/month_hist.py` reduces each model's test predictions to monthly histograms in Spark
+* `05_ablation.py` resamples test months in 6-month blocks, 2,000 times
 
-`--engine spark` runs the same join in Spark SQL (`bb_features.sql`: window `LAG` for the changes, `max_by` for
-the latest issue released before each month). On the real scores it gives exactly the pandas table, also for both
-placebos and `--levels-only`. Local Spark needs `JAVA_HOME` set to Java 17-21 (Java 20 works here).
+## Results
 
-## Step 4: validation (`04_validate.py`)
+**Score checks**
+* Missing (`discussed = false`): housing 1.6%, labor 0.9%, credit 11.7%
+* Quotes found in the report text: 99.7–99.8%
+* Same-model re-run of 100 reports: 98.7% identical
+* Second model (`gemini-3.5-flash-lite`) on the same reports: 87% identical
+* All re-scores within 1 point
+* National FRED (Spearman):
+  * Labor vs unemployment change −0.55, vs payrolls +0.69
+  * Housing vs starts +0.41
+  * Credit vs loan standards −0.67
+* The LLM beats the word-count baseline on 5 of 6 series
 
-```bash
-python src/c_text/04_validate.py sample --scorers A,B,C   # 100 reports, 20 scored by everyone, blind pages
-python src/c_text/02_score_llm.py batch-submit --run rerun1 --keys data/beige_book/validation/sample_keys.txt
-python src/c_text/02_score_llm.py batch-collect --run rerun1 && python src/c_text/02_score_llm.py assemble --run rerun1
-python src/c_text/04_validate.py fred                     # FRED comparison, no API key
-python src/c_text/04_validate.py report                   # after the hand scores are saved
-```
+**M2 − M1 AUC change, 95% CI** (`results/beige_book/ablation.csv`)
 
-* **Hand scores.** `data/beige_book/validation/hand_scoring_<A|B|C>.html` opens in any browser (no server).
-  It shows the model's own scale and topic definitions, one report at a time, with no date, district or
-  model score. Answers save in that browser. **Download CSV** gives `hand_scores_<scorer>.csv`; put it in
-  `data/beige_book/validation/`. **Load CSV** continues from a downloaded file.
-  The sample has 20 reports per era, all 12 districts, none from the pilot. 20 reports go to all three scorers
-  (human vs human), the other 80 are split (about 47 reports per person).
-* **Report.** LLM vs hand and hand vs hand: exact agreement, agreement within 1 point, quadratic-weighted
-  kappa with a bootstrap 95% CI over reports. "Not discussed" counts as 0, as in the M2 features. Also run
-  `main` vs `rerun1` for stability. Output `results/beige_book/validation.json` and `validation_agreement.csv`.
-* **FRED.** Spearman correlations with the 3-month change before each release. National: the 12-district
-  average per issue. District: the average over the district's states, pooled and within issue (each issue's
-  mean removed, so only differences between districts count). Output `results/beige_book/validation_fred.json`.
-
-| FRED check (Spearman ρ) | housing | labor | credit |
+| Window | Real text | Districts shuffled | Issue order shuffled |
 |---|---|---|---|
-| National, per issue | starts +0.41, Case-Shiller +0.38 | unemployment −0.55, payrolls +0.69 | mortgage delinquency −0.55, SLOOS tightening −0.67 |
-| District, pooled | permits +0.17 | state unemployment −0.43 | no state series |
-| District, within issue | permits +0.02 (p 0.34) | state unemployment −0.06 (p 0.002) | no state series |
+| Whole test, 2016-01 to 2026-06 | −0.0016 (−0.0036, +0.0001) | −0.0016 (−0.0033, −0.0002) | −0.0001 (−0.0003, +0.0002) |
+| COVID, 2020-03 to 2021-12 | −0.0050 (−0.0067, +0.0012) | −0.0041 (−0.0058, +0.0004) | 0.0000 |
+| Rate hikes, 2022-03 to 2023-12 | +0.0010 (+0.0005, +0.0021) | −0.0008 (−0.0021, +0.0008) | 0.0000 |
 
-All signs are as expected. The scores track the national cycle well. Differences between districts in the
-same issue (about half of the score variance) line up only weakly with state data, so the `shuffle_district`
-placebo is the key test of whether M2 gains from geography or only from timing.
+* The Beige Book adds no stable gain beyond FRED
+* The only gain is during the rate hikes, and it disappears when districts are shuffled
 
-**Lead-lag** (`04_validate.py leadlag`, `results/beige_book/leadlag.png`): the same correlations with the FRED
-change shifted from 12 months before to 12 months after each report.
-* Home prices (Case-Shiller): ρ peaks 3 months after the report (+0.49, vs +0.38 at 0) and stays near +0.4 a
-  year later, while the months before the report correlate weakly. The housing score moves before prices.
-* Banks' lending standards (SLOOS): about flat from 0 to +3 months (+0.67, +0.69).
-* Labor (payrolls, unemployment) and housing starts: peak at 0, coincident.
-* Mortgage delinquency: broad, about +0.55 from −6 to +3 months (a slow series).
-* Differences between districts within an issue: below 0.06 at every lag.
-* These use final FRED values. In real time several series appear weeks to months after the period they
-  cover, so the Beige Book is earlier still. 3-month changes are persistent, so part of a lead is momentum.
+## Stress Test 2 (`src/a_model/07_stress_test.py`)
 
-## Step 5: M2 vs M1 with confidence intervals (`05_ablation.py`, `src/common/month_hist.py`)
-
-The TA asked for the M2 − M1 interval from resampling test months. The hazard test set has tens of millions of
-loan-months, so each model's test predictions are reduced in Spark to a per-month histogram
-(`spark_month_hist`: one row per month × label × bin of log10 p, with n, Σp, Σp²). AUC, KS, Brier and
-predicted/actual for any resample of months follow from sums of these rows.
+* Competing risks: current, prepay, default, with the M1 features
+* 99,861 loans active in June 2026, 36 months, weighted by balance
+* The shock builds over 18 months, stays full to month 30, then fades
 
 ```bash
-python src/c_text/05_ablation.py \
-  --compare "M1 -> M2=results/models_sample/hazard_month_hist.parquet:M1,results/models_sample/hazard_month_hist.parquet:M2" \
-  --compare "M1 -> M2 shuffled districts=results/models_sample/hazard_month_hist.parquet:M1,results/models_sample_shuffle_district/hazard_month_hist.parquet:M2" \
-  --compare "M1 -> M2 shuffled time=results/models_sample/hazard_month_hist.parquet:M1,results/models_sample_shuffle_time/hazard_month_hist.parquet:M2"
+python src/a_model/07_stress_test.py --parquet <parquet> --model <model>   # -> results/stress_test/
 ```
 
-* Paired moving-block bootstrap over test months (6-month blocks, 2,000 resamples): both models get the same
-  resampled months. Output: difference, 95% CI and share of resamples where the new model is better, for the
-  whole test period and for COVID 2020-21 and the 2022-23 rate hikes (`--window` to change).
-* Checks: on 3.8M synthetic loan-months, histogram metrics match exact sklearn values (AUC within 0.00002,
-  KS within 0.0006, Brier and predicted/actual equal). A real added signal gives a CI well above 0; a pure-noise
-  feature gives a CI around 0. The Spark and pandas histograms are identical (local Spark on Java 20).
-* Needs from Member A's `05_baseline_models.py`: the placebo runs with `bb_features_shuffle_district.parquet` /
-  `bb_features_shuffle_time.parquet` in their own output folders, and these lines to save `hazard_month_hist.parquet`:
+| Scenario | Unemployment | House-price growth | Mortgage rate | 36-month default |
+|---|---|---|---|---|
+| Baseline | June 2026 | June 2026 | June 2026 | 1.75% |
+| Adverse | +3 pp | to −10% | −0.75 pp | 3.55% (2.0×) |
+| Severely adverse | +5.5 pp | to −20% | −1.5 pp | 6.39% (3.7×) |
 
-```python
-from common.month_hist import spark_month_hist
-hists.append(spark_month_hist(scored).toPandas().assign(model=name))      # in the hazard loop, after `scored`
-pd.concat(hists).to_parquet(os.path.join(out, "hazard_month_hist.parquet"), index=False)   # after the loop
-```
+* Backtest 2016–2026: predicted / actual defaults 1.18
 
-## Step 6: new issues (`06_update.py`)
+## Full vintages (2006, 2012, 2020)
 
-The Fed publishes 8 issues a year, two weeks before each FOMC meeting. One command takes a new issue through
-scrape → score → features, running each step's own script on only what is new.
+* 473M loan-months, run on a laptop and on Dataproc (3 × n2-highmem-4, about $2)
+* AUC 0.70 for M0, M1 and M2
+* Predicted / actual: M0 3.73, M1 2.12, M2 2.27
+* Same pattern as the sample
+
+## Dashboard
+
+* Live: https://mortgage-beige-book.streamlit.app
 
 ```bash
-python src/c_text/06_update.py --check     # scrape this year, list the new reports (no model call)
-python src/c_text/06_update.py             # also score them online and rebuild bb_features.parquet
+pip install -r src/dashboard/requirements.txt
+streamlit run src/dashboard/app.py
 ```
 
-* The 12 new reports are scored one request at a time (`02_score_llm.py online`, about $0.04 per issue), with
-  the same model, prompt and settings as the main run. `online` refuses more than 36 new reports; a larger
-  backlog goes to a batch job.
-* The features are rebuilt in Spark SQL (`--engine pandas` to skip Spark) and extended to the first month after
-  the newest release.
-* The script prints the new issue's scores, the change since the previous issue and the seconds per step.
-  Tested on a copy of the data with the October 2026 scores removed: 26 seconds without the model call (Spark
-  start-up is most of it), and the same features as the pandas run.
-* First real run, the November 25, 2026 issue (run at 2:35 pm ET, when the archive page first answered): 104 seconds in all (scrape 11,
-  scoring 75, assemble 3, Spark SQL features 15), $0.044, 36/36 evidence quotes found in the text.
-* The dashboard reloads the data when the files change and shows the latest issue at the top.
+## Limits
 
-## Next
-* Hand scoring by A, B and C, then `04_validate.py report`.
-* Merge the step 3 output with B's `macro_*` table into the single `--extra-features` file Member A's model reads.
+* No hand scoring of the LLM scores
+* The Beige Book is by district, not by state
+* FRED values are revised, not real-time
