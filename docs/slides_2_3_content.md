@@ -36,14 +36,20 @@ Title: Data: three sources joined into one loan × month panel (3Vs)
      (7.3 GB zip, 54.6 GB text, 4.3 GB Parquet); sample of 1.4M loans, 76M rows.
    * Velocity: quarterly release of monthly performance; new quarters appended as Parquet partitions.
    * Variety: structured, pipe-delimited: 31 loan fields + 35 monthly fields, coded missing values.
-2. FRED (Member B, to be confirmed)
-   * Volume: unemployment, house prices, 30-yr mortgage rate for 50 states + DC, 1999-2026 (~50K observations).
-   * Velocity: monthly (house prices quarterly); free API.
-   * Variety: numeric time series (JSON / CSV).
-3. Fed Beige Book (Member C, to be confirmed)
-   * Volume: 8 issues a year × 12 districts, 1999-2026 (~2,700 reports).
-   * Velocity: 8 issues a year.
-   * Variety: unstructured text, turned into LLM scores for housing, labor and credit.
+2. FRED (Member B)
+   * Volume: state unemployment rate, state house price index (year-over-year change) and the 30-year mortgage
+     rate for 50 states + DC, 1999-01 to 2026-06: 51 x 330 = 16,830 state-months
+     (`results/member_b/macro_summary.json`).
+   * Velocity: unemployment monthly, mortgage rate weekly (averaged to months), house prices quarterly; each
+     series is shifted by an assumed publication delay (rate 1 month, unemployment 2 months, house prices
+     5 months after the quarter starts); `build_macro.py --refresh` downloads the latest values.
+   * Variety: numeric time series downloaded as CSV from FRED.
+3. Fed Beige Book (Member C)
+   * Volume: 232 issues x 12 districts = 2,784 district reports, about 3.2M words, January 1998 to November 2026.
+   * Velocity: 8 issues a year; one command (`src/c_text/06_update.py`, branch `member-c/beige-book`)
+     downloads, scores and adds a new issue.
+   * Variety: unstructured text, scored by Gemini on Vertex AI for housing, labor and credit conditions
+     (-2 to +2), with a quote from the report for every score.
 
 Footnote: join keys are loan state → FRED state series and Fed district, and calendar month, using only
 information released before that month.
