@@ -4,7 +4,7 @@ This part covers the Freddie Mac loan data, the default label, the data checks a
 loan-level model and the hazard model M0, and the M0 / M1 / M2 interface in `05_baseline_models.py` that the
 other members plug their features into. The code is in `src/a_data/`, `src/a_model/`, `src/common/` and
 `scripts/`. The FRED features, the M1 results and Stress Test 1 are Member B's part (`src/b_macro/`); the Beige
-Book features are Member C's part (`src/c_text/`, branch `member-c/beige-book`).
+Book features are Member C's part (`src/c_text/`).
 
 ## Data (Freddie Mac Single-Family Loan-Level Dataset, July 2026 release)
 
@@ -106,8 +106,7 @@ AUC on 1999-2008 loans is only 0.55-0.67.
 **Raw 90-day label** (`results/models_sample_d90raw/`): 28,433 test defaults instead of 16,060, test AUC 0.724,
 KS 0.332, predicted / actual 1.27.
 
-The final M0 / M1 / M2 run with the bootstrap intervals is in `results/models_final/` on branch
-`member-c/beige-book`.
+The final M0 / M1 / M2 run with the bootstrap intervals is in `results/models_final/`.
 
 ## Output files
 

@@ -46,7 +46,7 @@ Title: Data: three sources joined into one loan × month panel (3Vs)
    * Variety: numeric time series downloaded as CSV from FRED.
 3. Fed Beige Book (Member C)
    * Volume: 232 issues x 12 districts = 2,784 district reports, about 3.2M words, January 1998 to November 2026.
-   * Velocity: 8 issues a year; one command (`src/c_text/06_update.py`, branch `member-c/beige-book`)
+   * Velocity: 8 issues a year; one command (`src/c_text/06_update.py`)
      downloads, scores and adds a new issue.
    * Variety: unstructured text, scored by Gemini on Vertex AI for housing, labor and credit conditions
      (-2 to +2), with a quote from the report for every score.
